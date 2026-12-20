@@ -41,7 +41,7 @@ else
   EFI_BIN="target/aarch64-unknown-uefi/release/lunade_os.efi"
 fi
 
-echo "=== 2. disk.img の作成と lunade.cfg / アセットのコピー ====="
+echo "=== 2. disk.img の作成と lunade.cfg / アセットのコピー ==="
 rm -f ./disk.img
 # macOS BSD dd と Linux GNU dd の両方で動作するようバイト数で指定 (64 MiB)
 dd if=/dev/zero of=./disk.img bs=1048576 count=64
