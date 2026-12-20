@@ -15,7 +15,7 @@ jobs:
       - name: Unzip into repository
         run: |
           unzip -o lunade_os_github.zip -d .
-          rm -f lunade_os_github.zip
+          rm -f lunade_os_github.zip .github/workflows/build-web.yml
 
       - name: Commit extracted files
         run: |
