@@ -132,6 +132,20 @@ else:
     print("zlib のダウンロードURLは修正済みです。")
 
 dockerfile.write_text(content)
+
+# QEMU's Meson configuration must not add -no-pie to CFLAGS for Emscripten.
+# Clang treats it as an unused compile argument, and -Werror makes that fatal.
+meson_file = Path("qemu-wasm/meson.build")
+meson_content = meson_file.read_text()
+old_pie_condition = "if not get_option('b_pie')\\n  qemu_common_flags += cc.get_supported_arguments('-fno-pie', '-no-pie')"
+new_pie_condition = "if not get_option('b_pie') and targetos != 'emscripten'\\n  qemu_common_flags += cc.get_supported_arguments('-fno-pie', '-no-pie')"
+if old_pie_condition in meson_content:
+    meson_content = meson_content.replace(old_pie_condition, new_pie_condition, 1)
+elif new_pie_condition not in meson_content:
+    raise SystemExit("エラー: qemu-wasm/meson.build の PIE 設定を認識できません。")
+else:
+    print("Emscripten向けのPIE設定は修正済みです。")
+meson_file.write_text(meson_content)
 PY_ZLIB_PATCH
   rm -rf qemu-wasm/build
   mkdir -p qemu-wasm/build
