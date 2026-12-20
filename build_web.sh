@@ -104,6 +104,31 @@ if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm
     git clone --depth 1 https://github.com/ktock/qemu-wasm.git qemu-wasm
   fi
 
+  # qemu-wasm pins zlib 1.3.1, but the old zlib.net URL may return an
+  # HTML error page instead of the archive. Use the upstream GitHub release.
+  python3 - <<'PY_ZLIB_PATCH'
+from pathlib import Path
+
+ dockerfile = Path("qemu-wasm/Dockerfile")
+ content = dockerfile.read_text()
+ old = "RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1"
+ new = "\n".join([
+     "RUN curl -fL --retry 3 \\",
+     "    https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.xz \\",
+     "    -o /tmp/zlib.tar.xz \\",
+     "    && tar -xJf /tmp/zlib.tar.xz -C /zlib --strip-components=1 \\",
+     "    && rm /tmp/zlib.tar.xz",
+ ])
+
+ if old in content:
+     content = content.replace(old, new, 1)
+ elif new not in content:
+     raise SystemExit("エラー: qemu-wasm/Dockerfile の zlib ダウンロード行を認識できません。")
+ else:
+     print("zlib のダウンロードURLは修正済みです。")
+
+ dockerfile.write_text(content)
+PY_ZLIB_PATCH
   rm -rf qemu-wasm/build
   mkdir -p qemu-wasm/build
 
