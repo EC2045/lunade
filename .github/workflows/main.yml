@@ -1,26 +1,71 @@
-name: Unzip lunade_os_github.zip
+name: Build Lunade OS WebAssembly
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
+    inputs:
+      use_existing_efi:
+        description: "Skip Cargo and reuse esp/EFI/BOOT/BOOTAA64.EFI"
+        required: false
+        default: "0"
+        type: string
 
 jobs:
-  unzip:
+  build-web:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Unzip into repository
+      - name: Install system dependencies
         run: |
-          unzip -o lunade_os_github.zip -d .
-          rm -f lunade_os_github.zip .github/workflows/build-web.yml
+          sudo apt-get update
+          sudo apt-get install -y \
+            mtools \
+            qemu-efi-aarch64 \
+            git \
+            python3 \
+            python3-venv \
+            meson \
+            ninja-build \
+            pkg-config \
+            libglib2.0-dev \
+            libpixman-1-dev
 
-      - name: Commit extracted files
+      - name: Install Rust target (aarch64-unknown-uefi)
+        if: ${{ inputs.use_existing_efi != '1' }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Extract lunade_os_github.zip" || exit 0
-          git push
+          rustup target add aarch64-unknown-uefi
+
+      - name: Cache emsdk
+        uses: actions/cache@v4
+        with:
+          path: emsdk
+          key: emsdk-latest-${{ runner.os }}
+
+      - name: Cache qemu-wasm build
+        uses: actions/cache@v4
+        with:
+          path: |
+            qemu-wasm
+            web/qemu-system-aarch64.js
+            web/qemu-system-aarch64.wasm
+            web/qemu-system-aarch64.worker.js
+          key: qemu-wasm-aarch64-${{ runner.os }}
+
+      - name: Build Lunade OS Web bundle
+        env:
+          NO_SERVE: "1"
+          NO_CARGO: ${{ inputs.use_existing_efi }}
+          FW: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+        run: |
+          chmod +x build_web.sh
+          ./build_web.sh
+
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lunade-os-web
+          path: web/
+          retention-days: 14
