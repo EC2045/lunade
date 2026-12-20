@@ -137,7 +137,7 @@ PY_ZLIB_PATCH
   docker build -t lunade-qemu-wasm - < qemu-wasm/Dockerfile
 
   docker run --rm \
-      -v "$(pwd)/qemu-wasm:/qemu:ro" \
+      -v "$(pwd)/qemu-wasm:/qemu" \
       -v "$(pwd)/qemu-wasm/build:/out" \
       lunade-qemu-wasm \
       sh -lc 'cd /out && emconfigure /qemu/configure \
