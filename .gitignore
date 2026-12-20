@@ -1,0 +1,13 @@
+/target/
+/emsdk/
+/qemu-wasm/
+/disk.img
+/lunade_os.iso
+/web/disk.img
+/web/QEMU_EFI.fd
+/web/qemu-system-aarch64.js
+/web/qemu-system-aarch64.wasm
+/web/qemu-system-aarch64.worker.js
+__MACOSX/
+.DS_Store
+__pycache__/

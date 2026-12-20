@@ -1,0 +1,21 @@
+// xal-vagar (.xv): JS みたいな スクリプト
+let n = 0;
+let namae = "";
+
+fn aisatsu() {
+    if (namae == "") {
+        say("なまえ wo いれて ね.");
+    } else {
+        say("よおこそ,", namae, "! いま wa", time());
+    }
+}
+
+fn plus() {
+    n += 1;
+    say("n =", n);
+}
+
+fn reset() {
+    n = 0;
+    clear();
+}

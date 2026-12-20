@@ -1,0 +1,16 @@
+[package]
+name = "lunade_os"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+uefi = { version = "0.35", features = ["alloc", "global_allocator", "panic_handler", "logger"] }
+uefi-raw = "0.11"
+font8x8 = { version = "0.3", default-features = false }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = 3

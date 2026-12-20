@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lunade OS on WebAssembly</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1218;
+      --panel: #171b24;
+      --border: #2c3344;
+      --text: #e8ecf4;
+      --muted: #98a2b8;
+      --accent: #4c8bf5;
+      --ok: #3ddc84;
+      --warn: #ffb454;
+      --err: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px 16px 28px;
+      gap: 12px;
+      min-height: 100vh;
+    }
+    header {
+      width: 1024px;
+      max-width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: 18px;
+      margin: 0;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    #banner {
+      display: none;
+      width: 1024px;
+      max-width: 100%;
+      background: #2f1b1b;
+      border: 1px solid #7f3232;
+      color: #ffd6d6;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .progress-wrap {
+      width: 1024px;
+      max-width: 100%;
+      height: 6px;
+      background: var(--panel);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    #progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 150ms ease;
+    }
+    #canvas {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #000;
+      width: 1024px;
+      max-width: 100%;
+      height: auto;
+      aspect-ratio: 4 / 3;
+      outline: none;
+    }
+    #canvas:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(76, 139, 245, 0.25);
+    }
+    .hint {
+      width: 1024px;
+      max-width: 100%;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    #log {
+      width: 1024px;
+      max-width: 100%;
+      height: 160px;
+      background: #080a0e;
+      color: #8ce99a;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow-y: auto;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Lunade OS (QEMU aarch64 Wasm)</h1>
+      <div class="status" id="status">起動準備中...</div>
+    </div>
+    <div class="controls">
+      <button type="button" id="btn-fullscreen">全画面</button>
+      <button type="button" id="btn-clear">ログ消去</button>
+    </div>
+  </header>
+
+  <div id="banner"></div>
+
+  <div class="progress-wrap" aria-label="読み込み進捗">
+    <div id="progress-bar"></div>
+  </div>
+
+  <canvas
+    id="canvas"
+    width="1024"
+    height="768"
+    tabindex="0"
+    oncontextmenu="event.preventDefault()"
+  ></canvas>
+
+  <div class="hint">
+    ヒント: 画面をクリックするとキーボード入力が有効になります。UEFI 初期化には 10〜20 秒かかることがあります。
+  </div>
+
+  <div id="log" aria-live="polite"></div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const logEl = document.getElementById('log');
+    const bannerEl = document.getElementById('banner');
+    const progressEl = document.getElementById('progress-bar');
+    const canvasEl = document.getElementById('canvas');
+
+    function appendLog(text, isErr = false) {
+      const line = document.createElement('div');
+      line.textContent = (isErr ? '[ERR] ' : '') + String(text);
+      if (isErr) line.style.color = '#ff8787';
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function showBanner(text) {
+      bannerEl.style.display = 'block';
+      bannerEl.textContent = text;
+    }
+
+    canvasEl.addEventListener('click', () => canvasEl.focus());
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      logEl.textContent = '';
+    });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      if (canvasEl.requestFullscreen) {
+        canvasEl.requestFullscreen();
+      }
+    });
+
+    if (!window.crossOriginIsolated) {
+      showBanner(
+        'crossOriginIsolated が無効です。QEMU Wasm (pthread / SharedArrayBuffer) を動かすには、' +
+        '同梱の python3 server.py 経由で http://localhost:8000 を開いてください (COOP/COEP ヘッダーが必要です)。'
+      );
+      appendLog('警告: window.crossOriginIsolated === false', true);
+    }
+
+    async function fetchWithProgress(url, onProgress) {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`${url} の取得に失敗しました (HTTP ${res.status})`);
+      }
+      const total = Number(res.headers.get('Content-Length') || 0);
+      if (!res.body || !total) {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        onProgress(buf.byteLength, buf.byteLength);
+        return buf;
+      }
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        onProgress(received, total);
+      }
+      const merged = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return merged;
+    }
+
+    var Module = {
+      canvas: canvasEl,
+      print: (text) => appendLog(text, false),
+      printErr: (text) => appendLog(text, true),
+      noInitialRun: true,
+      onRuntimeInitialized: async function () {
+        try {
+          setStatus('QEMU_EFI.fd と disk.img を読み込み中...');
+          appendLog('Wasm ランタイム初期化完了。イメージを読み込みます...');
+
+          const progress = { fw: [0, 1], disk: [0, 1] };
+          const updateBar = () => {
+            const loaded = progress.fw[0] + progress.disk[0];
+            const total = progress.fw[1] + progress.disk[1];
+            const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+            progressEl.style.width = `${pct}%`;
+            setStatus(`イメージ読み込み中... ${pct}%`);
+          };
+
+          const [fwBytes, diskBytes] = await Promise.all([
+            fetchWithProgress('./QEMU_EFI.fd', (l, t) => { progress.fw = [l, t]; updateBar(); }),
+            fetchWithProgress('./disk.img', (l, t) => { progress.disk = [l, t]; updateBar(); })
+          ]);
+
+          const fs = Module.FS || (typeof FS !== 'undefined' ? FS : null);
+          if (!fs) {
+            throw new Error('Emscripten FS がエクスポートされていません (EXPORTED_RUNTIME_METHODS を確認してください)。');
+          }
+
+          fs.writeFile('/QEMU_EFI.fd', fwBytes);
+          fs.writeFile('/disk.img', diskBytes);
+
+          progressEl.style.width = '100%';
+          setStatus('QEMU 起動中 (UEFI 初期化待ち)...');
+          appendLog('QEMU を起動します（UEFI 初期化に 10〜20 秒かかります）...');
+          canvasEl.focus();
+
+          Module.callMain([
+            '-M', 'virt',
+            '-cpu', 'cortex-a72',
+            '-m', '512M',
+            '-bios', '/QEMU_EFI.fd',
+            '-drive', 'format=raw,file=/disk.img',
+            '-device', 'ramfb',
+            '-device', 'qemu-xhci',
+            '-device', 'usb-kbd',
+            '-device', 'usb-tablet',
+            '-display', 'sdl',
+            '-serial', 'stdio'
+          ]);
+        } catch (err) {
+          setStatus('起動エラー');
+          showBanner(String(err.message || err));
+          appendLog(String(err && err.stack ? err.stack : err), true);
+        }
+      }
+    };
+  </script>
+  <script src="./qemu-system-aarch64.js" onerror="
+    document.getElementById('banner').style.display = 'block';
+    document.getElementById('banner').textContent = 'qemu-system-aarch64.js が見つかりません。先に ./build_web.sh を実行して QEMU Wasm をビルドしてください。';
+    document.getElementById('status').textContent = 'Wasm 未ビルド';
+  "></script>
+</body>
+</html>

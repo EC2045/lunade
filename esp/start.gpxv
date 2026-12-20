@@ -1,0 +1,21 @@
+~gpxv 1
+~title Gakujab (gpxv) no みほん
+~accent 118 85 198
+~xv start.xv
+= Garafs-Pasmo-Xalkop-Vail
+.. .gpxv (がくじゃぶ) wa べんり na パソコン no テキスト no ことば.
+@ moon.vpr 96
+~xal start.xal
+
+= ためして みる
+なまえ wo いれて, ボタン wo おす.
+?? namae | なまえ
+[] あいさつ | aisatsu
+[] +1 | plus
+[] リセット | reset
+いま no かず: {n}
+いま no じこく: {TIME}
+
+-> えいご no しくみ | diijang://newtab
+-> おなじ ぺえじ | start.gpxv
+~out
