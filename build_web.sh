@@ -137,8 +137,8 @@ dockerfile.write_text(content)
 # Clang treats it as an unused compile argument, and -Werror makes that fatal.
 meson_file = Path("qemu-wasm/meson.build")
 meson_content = meson_file.read_text()
-old_pie_condition = "if not get_option('b_pie')\\n  qemu_common_flags += cc.get_supported_arguments('-fno-pie', '-no-pie')"
-new_pie_condition = "if not get_option('b_pie') and targetos != 'emscripten'\\n  qemu_common_flags += cc.get_supported_arguments('-fno-pie', '-no-pie')"
+old_pie_condition = "if not get_option('b_pie')\n  qemu_common_flags += cc.get_supported_arguments('-fno-pie', '-no-pie')"
+new_pie_condition = "if not get_option('b_pie') and targetos != 'emscripten'\n  qemu_common_flags += cc.get_supported_arguments('-fno-pie', '-no-pie')"
 if old_pie_condition in meson_content:
     meson_content = meson_content.replace(old_pie_condition, new_pie_condition, 1)
 elif new_pie_condition not in meson_content:
