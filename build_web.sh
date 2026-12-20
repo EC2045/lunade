@@ -41,7 +41,7 @@ else
   EFI_BIN="target/aarch64-unknown-uefi/release/lunade_os.efi"
 fi
 
-echo "=== 2. disk.img の作成と lunade.cfg / アセットのコピー ==="
+echo "=== 2. disk.img の作成と lunade.cfg / アセットのコピー ====="
 rm -f ./disk.img
 # macOS BSD dd と Linux GNU dd の両方で動作するようバイト数で指定 (64 MiB)
 dd if=/dev/zero of=./disk.img bs=1048576 count=64
@@ -121,7 +121,7 @@ if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm
         --enable-sdl \
         --enable-tcg-interpreter \
         --extra-cflags="-O3 -pthread -sUSE_SDL=2" \
-        --extra-ldflags="-pthread -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=['FS','callMain']"
+        --extra-ldflags="-pthread -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=FS,callMain"
     fi
     emmake make -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" qemu-system-aarch64
   )
