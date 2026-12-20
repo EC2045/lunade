@@ -109,12 +109,16 @@ if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm
     git clone --depth 1 https://github.com/ktock/qemu-wasm.git
   fi
 
+  # Remove stale native-build configuration from previous CI cache entries.
+  # Emscripten must be selected as QEMU's build CPU, not detected as the host.
+  rm -rf qemu-wasm/build
   mkdir -p qemu-wasm/build
   (
     cd qemu-wasm/build
-    if [ ! -f "Makefile" ]; then
-      emconfigure ../configure \
+    emconfigure ../configure \
         --target-list=aarch64-softmmu \
+        --cpu=wasm32 \
+        --cross-prefix= \
         --static \
         --disable-tools \
         --disable-docs \
@@ -122,7 +126,6 @@ if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm
         --enable-tcg-interpreter \
         --extra-cflags="-O3 -pthread -sUSE_SDL=2" \
         --extra-ldflags="-pthread -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=FS,callMain"
-    fi
     emmake make -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" qemu-system-aarch64
   )
 
