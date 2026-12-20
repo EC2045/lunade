@@ -99,6 +99,11 @@ if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm
   # Host-installed GLib/Pixman packages are not usable for a wasm32 target.
   need_cmd docker "Docker をインストールしてください (QEMU Wasm の依存ライブラリをクロスコンパイルします)。"
 
+  if [ ! -f "qemu-wasm/Dockerfile" ]; then
+    rm -rf qemu-wasm
+    git clone --depth 1 https://github.com/ktock/qemu-wasm.git qemu-wasm
+  fi
+
   rm -rf qemu-wasm/build
   mkdir -p qemu-wasm/build
 
