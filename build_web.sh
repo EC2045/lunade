@@ -111,9 +111,10 @@ from pathlib import Path
 
 dockerfile = Path("qemu-wasm/Dockerfile")
 content = dockerfile.read_text()
-# WASM_BIGINT is a linker setting, not a C compiler option.
-# Keep the preprocessor define in CFLAGS, but move the -s setting to QEMU's link flags.
-content = content.replace(" -sWASM_BIGINT", "")
+# These are Emscripten link settings, not C compiler options.
+# Keep -DWASM_BIGINT, but move the -s settings from CFLAGS to QEMU's link flags.
+for setting in (" -sWASM_BIGINT", " -sMALLOC=mimalloc", " -sASYNCIFY=1"):
+    content = content.replace(setting, "")
 old = "RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1"
 new = "\n".join([
     "RUN curl -fL --retry 3 \\",
@@ -152,7 +153,7 @@ PY_ZLIB_PATCH
           --disable-docs \
           --enable-sdl \
           --extra-cflags="-O3 -pthread -sUSE_SDL=2" \
-          --extra-ldflags="-pthread -sWASM_BIGINT -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=FS,callMain" \
+          --extra-ldflags="-pthread -sWASM_BIGINT -sMALLOC=mimalloc -sASYNCIFY=1 -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=FS,callMain" \
           && emmake make -j"$(nproc)" qemu-system-aarch64'
 
 
