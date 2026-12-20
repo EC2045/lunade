@@ -846,7 +846,7 @@ impl Vm {
         self.load_with(src, None)
     }
 
-    pub fn load_with(&mut self, src: &str, mut bridge: Option<&mut dyn Bridge>) -> Result<(), String> {
+    pub fn load_with<'a, 'b>(&mut self, src: &str, mut bridge: Option<&'a mut (dyn Bridge + 'b)>) -> Result<(), String> {
         let toks = lex(src)?;
         let mut p = Parser { toks, pos: 0, depth: 0 };
         let stmts = p.parse_program()?;
@@ -861,7 +861,7 @@ impl Vm {
         self.call_with(name, None)
     }
 
-    pub fn call_with(&mut self, name: &str, mut bridge: Option<&mut dyn Bridge>) -> Result<(), String> {
+    pub fn call_with<'a, 'b>(&mut self, name: &str, mut bridge: Option<&'a mut (dyn Bridge + 'b)>) -> Result<(), String> {
         self.steps = 0;
         self.depth = 0;
         self.scopes.clear();
@@ -908,7 +908,7 @@ impl Vm {
         }
     }
 
-    fn exec_stmts(&mut self, stmts: &[Stmt], bridge: &mut Option<&mut dyn Bridge>) -> Result<Flow, String> {
+    fn exec_stmts<'a, 'b>(&mut self, stmts: &[Stmt], bridge: &mut Option<&'a mut (dyn Bridge + 'b)>) -> Result<Flow, String> {
         for s in stmts {
             match self.exec_stmt(s, bridge)? {
                 Flow::None => {}
@@ -918,7 +918,7 @@ impl Vm {
         Ok(Flow::None)
     }
 
-    fn exec_stmt(&mut self, s: &Stmt, bridge: &mut Option<&mut dyn Bridge>) -> Result<Flow, String> {
+    fn exec_stmt<'a, 'b>(&mut self, s: &Stmt, bridge: &mut Option<&'a mut (dyn Bridge + 'b)>) -> Result<Flow, String> {
         self.tick()?;
         match s {
             Stmt::Let(name, init) => {
@@ -981,7 +981,7 @@ impl Vm {
         }
     }
 
-    fn eval(&mut self, e: &Expr, bridge: &mut Option<&mut dyn Bridge>) -> Result<Val, String> {
+    fn eval<'a, 'b>(&mut self, e: &Expr, bridge: &mut Option<&'a mut (dyn Bridge + 'b)>) -> Result<Val, String> {
         self.tick()?;
         match e {
             Expr::Lit(v) => Ok(v.clone()),
@@ -1098,7 +1098,7 @@ impl Vm {
         }
     }
 
-    fn call_fn(&mut self, name: &str, args: Vec<Val>, bridge: &mut Option<&mut dyn Bridge>) -> Result<Val, String> {
+    fn call_fn<'a, 'b>(&mut self, name: &str, args: Vec<Val>, bridge: &mut Option<&'a mut (dyn Bridge + 'b)>) -> Result<Val, String> {
         // 組み込み関数
         match name {
             "say" => {
