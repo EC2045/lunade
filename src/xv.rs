@@ -842,6 +842,7 @@ impl Vm {
         }
     }
 
+    #[cfg(test)]
     pub fn load(&mut self, src: &str) -> Result<(), String> {
         self.load_with(src, None)
     }
@@ -857,6 +858,7 @@ impl Vm {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn call(&mut self, name: &str) -> Result<(), String> {
         self.call_with(name, None)
     }
