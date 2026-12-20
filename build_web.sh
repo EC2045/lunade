@@ -99,8 +99,11 @@ if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm
     git clone https://github.com/emscripten-core/emsdk.git
     (cd emsdk && ./emsdk install latest && ./emsdk activate latest)
   fi
+  _orig_dir=$(pwd)
+  cd emsdk
   # shellcheck disable=SC1091
-  . ./emsdk/emsdk_env.sh
+  . ./emsdk_env.sh
+  cd "$_orig_dir"
 
   if [ ! -d "qemu-wasm" ]; then
     git clone --depth 1 https://github.com/ktock/qemu-wasm.git
