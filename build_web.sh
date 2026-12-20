@@ -95,39 +95,33 @@ echo "=== 4. QEMU Wasm のビルド（未ビルドの場合のみ実行） ==="
 if [ ! -f "web/qemu-system-aarch64.js" ] || [ ! -f "web/qemu-system-aarch64.wasm" ]; then
   need_cmd git "git をインストールしてください。"
 
-  if [ ! -f "emsdk/emsdk_env.sh" ]; then
-    git clone https://github.com/emscripten-core/emsdk.git
-    (cd emsdk && ./emsdk install latest && ./emsdk activate latest)
-  fi
-  _orig_dir=$(pwd)
-  cd emsdk
-  # shellcheck disable=SC1091
-  . ./emsdk_env.sh
-  cd "$_orig_dir"
+  # Build QEMU in the same Emscripten environment used by qemu-wasm.
+  # Host-installed GLib/Pixman packages are not usable for a wasm32 target.
+  need_cmd docker "Docker をインストールしてください (QEMU Wasm の依存ライブラリをクロスコンパイルします)。"
 
-  if [ ! -d "qemu-wasm" ]; then
-    git clone --depth 1 https://github.com/ktock/qemu-wasm.git
-  fi
-
-  # Remove stale native-build configuration from previous CI cache entries.
-  # Emscripten must be selected as QEMU's build CPU, not detected as the host.
   rm -rf qemu-wasm/build
   mkdir -p qemu-wasm/build
-  (
-    cd qemu-wasm/build
-    emconfigure ../configure \
-        --target-list=aarch64-softmmu \
-        --cpu=wasm32 \
-        --cross-prefix= \
-        --static \
-        --disable-tools \
-        --disable-docs \
-        --enable-sdl \
-        --enable-tcg-interpreter \
-        --extra-cflags="-O3 -pthread -sUSE_SDL=2" \
-        --extra-ldflags="-pthread -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=FS,callMain"
-    emmake make -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" qemu-system-aarch64
-  )
+
+  # qemu-wasm's Dockerfile builds Emscripten-compatible GLib, zlib,
+  # libffi, and Pixman, and pins a known-compatible Emscripten SDK.
+  docker build -t lunade-qemu-wasm - < qemu-wasm/Dockerfile
+
+  docker run --rm \
+      -v "$(pwd)/qemu-wasm:/qemu:ro" \
+      -v "$(pwd)/qemu-wasm/build:/out" \
+      lunade-qemu-wasm \
+      sh -lc 'cd /out && emconfigure /qemu/configure \
+          --target-list=aarch64-softmmu \
+          --cpu=wasm32 \
+          --cross-prefix= \
+          --static \
+          --disable-tools \
+          --disable-docs \
+          --enable-sdl \
+          --extra-cflags="-O3 -pthread -sUSE_SDL=2" \
+          --extra-ldflags="-pthread -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=FS,callMain" \
+          && emmake make -j"$(nproc)" qemu-system-aarch64'
+
 
   if [ -f "qemu-wasm/build/qemu-system-aarch64.js" ]; then
     cp qemu-wasm/build/qemu-system-aarch64.js web/qemu-system-aarch64.js
