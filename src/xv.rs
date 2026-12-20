@@ -797,6 +797,14 @@ enum Flow {
     Continue,
 }
 
+pub trait Bridge {
+    fn world_field(&mut self, key: &str) -> String;
+    fn kv_get(&mut self, key: &str) -> Result<String, String>;
+    fn kv_set(&mut self, key: &str, val: &str) -> Result<String, String>;
+    fn net_get(&mut self, path_or_url: &str) -> Result<String, String>;
+    fn board_post(&mut self, author: &str, msg: &str) -> Result<(), String>;
+}
+
 pub struct Vm {
     pub globals: BTreeMap<String, Val>,
     pub out: Vec<String>,
@@ -835,21 +843,29 @@ impl Vm {
     }
 
     pub fn load(&mut self, src: &str) -> Result<(), String> {
+        self.load_with(src, None)
+    }
+
+    pub fn load_with(&mut self, src: &str, mut bridge: Option<&mut dyn Bridge>) -> Result<(), String> {
         let toks = lex(src)?;
         let mut p = Parser { toks, pos: 0, depth: 0 };
         let stmts = p.parse_program()?;
         self.steps = 0;
         self.depth = 0;
         self.scopes.clear();
-        self.exec_stmts(&stmts)?;
+        self.exec_stmts(&stmts, &mut bridge)?;
         Ok(())
     }
 
     pub fn call(&mut self, name: &str) -> Result<(), String> {
+        self.call_with(name, None)
+    }
+
+    pub fn call_with(&mut self, name: &str, mut bridge: Option<&mut dyn Bridge>) -> Result<(), String> {
         self.steps = 0;
         self.depth = 0;
         self.scopes.clear();
-        let _ = self.call_fn(name, Vec::new())?;
+        let _ = self.call_fn(name, Vec::new(), &mut bridge)?;
         Ok(())
     }
 
@@ -892,9 +908,9 @@ impl Vm {
         }
     }
 
-    fn exec_stmts(&mut self, stmts: &[Stmt]) -> Result<Flow, String> {
+    fn exec_stmts(&mut self, stmts: &[Stmt], bridge: &mut Option<&mut dyn Bridge>) -> Result<Flow, String> {
         for s in stmts {
-            match self.exec_stmt(s)? {
+            match self.exec_stmt(s, bridge)? {
                 Flow::None => {}
                 other => return Ok(other),
             }
@@ -902,11 +918,11 @@ impl Vm {
         Ok(Flow::None)
     }
 
-    fn exec_stmt(&mut self, s: &Stmt) -> Result<Flow, String> {
+    fn exec_stmt(&mut self, s: &Stmt, bridge: &mut Option<&mut dyn Bridge>) -> Result<Flow, String> {
         self.tick()?;
         match s {
             Stmt::Let(name, init) => {
-                let v = self.eval(init)?;
+                let v = self.eval(init, bridge)?;
                 self.decl_var(name, v);
                 Ok(Flow::None)
             }
@@ -915,14 +931,14 @@ impl Vm {
                 Ok(Flow::None)
             }
             Stmt::If(cond, then_b, else_b) => {
-                if self.eval(cond)?.truthy() {
+                if self.eval(cond, bridge)?.truthy() {
                     self.scopes.push(BTreeMap::new());
-                    let r = self.exec_stmts(then_b);
+                    let r = self.exec_stmts(then_b, bridge);
                     self.scopes.pop();
                     r
                 } else if !else_b.is_empty() {
                     self.scopes.push(BTreeMap::new());
-                    let r = self.exec_stmts(else_b);
+                    let r = self.exec_stmts(else_b, bridge);
                     self.scopes.pop();
                     r
                 } else {
@@ -930,10 +946,10 @@ impl Vm {
                 }
             }
             Stmt::While(cond, body) => {
-                while self.eval(cond)?.truthy() {
+                while self.eval(cond, bridge)?.truthy() {
                     self.tick()?;
                     self.scopes.push(BTreeMap::new());
-                    let flow = self.exec_stmts(body);
+                    let flow = self.exec_stmts(body, bridge);
                     self.scopes.pop();
                     match flow? {
                         Flow::None | Flow::Continue => {}
@@ -945,13 +961,13 @@ impl Vm {
             }
             Stmt::Block(stmts) => {
                 self.scopes.push(BTreeMap::new());
-                let r = self.exec_stmts(stmts);
+                let r = self.exec_stmts(stmts, bridge);
                 self.scopes.pop();
                 r
             }
             Stmt::Return(e) => {
                 let v = match e {
-                    Some(expr) => self.eval(expr)?,
+                    Some(expr) => self.eval(expr, bridge)?,
                     None => Val::Null,
                 };
                 Ok(Flow::Return(v))
@@ -959,13 +975,13 @@ impl Vm {
             Stmt::Break => Ok(Flow::Break),
             Stmt::Continue => Ok(Flow::Continue),
             Stmt::Expr(e) => {
-                let _ = self.eval(e)?;
+                let _ = self.eval(e, bridge)?;
                 Ok(Flow::None)
             }
         }
     }
 
-    fn eval(&mut self, e: &Expr) -> Result<Val, String> {
+    fn eval(&mut self, e: &Expr, bridge: &mut Option<&mut dyn Bridge>) -> Result<Val, String> {
         self.tick()?;
         match e {
             Expr::Lit(v) => Ok(v.clone()),
@@ -973,13 +989,13 @@ impl Vm {
             Expr::List(items) => {
                 let mut v = Vec::with_capacity(items.len());
                 for it in items {
-                    v.push(self.eval(it)?);
+                    v.push(self.eval(it, bridge)?);
                 }
                 Ok(Val::List(v))
             }
             Expr::Index(arr, idx) => {
-                let a = self.eval(arr)?;
-                let i = self.eval(idx)?.as_num()?;
+                let a = self.eval(arr, bridge)?;
+                let i = self.eval(idx, bridge)?.as_num()?;
                 match a {
                     Val::List(v) => {
                         if i < 0 || (i as usize) >= v.len() {
@@ -1001,7 +1017,7 @@ impl Vm {
                 }
             }
             Expr::Unary(op, inner) => {
-                let v = self.eval(inner)?;
+                let v = self.eval(inner, bridge)?;
                 match op {
                     UnOp::Neg => Ok(Val::Num(-v.as_num()?)),
                     UnOp::Not => Ok(Val::Bool(!v.truthy())),
@@ -1009,15 +1025,15 @@ impl Vm {
             }
             Expr::Binary(op, l, r) => {
                 if *op == BinOp::And {
-                    let lv = self.eval(l)?;
-                    return if lv.truthy() { self.eval(r) } else { Ok(lv) };
+                    let lv = self.eval(l, bridge)?;
+                    return if lv.truthy() { self.eval(r, bridge) } else { Ok(lv) };
                 }
                 if *op == BinOp::Or {
-                    let lv = self.eval(l)?;
-                    return if lv.truthy() { Ok(lv) } else { self.eval(r) };
+                    let lv = self.eval(l, bridge)?;
+                    return if lv.truthy() { Ok(lv) } else { self.eval(r, bridge) };
                 }
-                let lv = self.eval(l)?;
-                let rv = self.eval(r)?;
+                let lv = self.eval(l, bridge)?;
+                let rv = self.eval(r, bridge)?;
                 match op {
                     BinOp::Add => match (&lv, &rv) {
                         (Val::Str(_), _) | (_, Val::Str(_)) => Ok(Val::Str(format!("{}{}", lv.to_text(), rv.to_text()))),
@@ -1049,7 +1065,7 @@ impl Vm {
                 }
             }
             Expr::Assign(name, rhs) => {
-                let v = self.eval(rhs)?;
+                let v = self.eval(rhs, bridge)?;
                 self.set_var(name, v.clone());
                 Ok(v)
             }
@@ -1057,8 +1073,8 @@ impl Vm {
                 let Expr::Var(name) = arr.as_ref() else {
                     return Err(String::from("hensuu no hairetsu dake kakikae dekiru"));
                 };
-                let i = self.eval(idx)?.as_num()?;
-                let rv = self.eval(rhs)?;
+                let i = self.eval(idx, bridge)?.as_num()?;
+                let rv = self.eval(rhs, bridge)?;
                 let mut cur = self.get_var(name)?;
                 match &mut cur {
                     Val::List(v) => {
@@ -1075,14 +1091,14 @@ impl Vm {
             Expr::Call(name, args) => {
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {
-                    vals.push(self.eval(a)?);
+                    vals.push(self.eval(a, bridge)?);
                 }
-                self.call_fn(name, vals)
+                self.call_fn(name, vals, bridge)
             }
         }
     }
 
-    fn call_fn(&mut self, name: &str, args: Vec<Val>) -> Result<Val, String> {
+    fn call_fn(&mut self, name: &str, args: Vec<Val>, bridge: &mut Option<&mut dyn Bridge>) -> Result<Val, String> {
         // 組み込み関数
         match name {
             "say" => {
@@ -1144,6 +1160,44 @@ impl Vm {
                 let b = args.get(1).map(Val::to_text).unwrap_or_default();
                 return Ok(Val::Bool(a.contains(&b)));
             }
+            "world" => {
+                let key = args.first().map(Val::to_text).unwrap_or_default();
+                if let Some(b) = bridge.as_deref_mut() {
+                    return Ok(Val::Str(b.world_field(&key)));
+                }
+                return Ok(Val::Str(String::new()));
+            }
+            "kv_get" => {
+                let key = args.first().map(Val::to_text).unwrap_or_default();
+                if let Some(b) = bridge.as_deref_mut() {
+                    return Ok(Val::Str(b.kv_get(&key)?));
+                }
+                return Err(String::from("net bridge ga nai"));
+            }
+            "kv_set" => {
+                let key = args.first().map(Val::to_text).unwrap_or_default();
+                let val = args.get(1).map(Val::to_text).unwrap_or_default();
+                if let Some(b) = bridge.as_deref_mut() {
+                    return Ok(Val::Str(b.kv_set(&key, &val)?));
+                }
+                return Err(String::from("net bridge ga nai"));
+            }
+            "net_get" => {
+                let url = args.first().map(Val::to_text).unwrap_or_default();
+                if let Some(b) = bridge.as_deref_mut() {
+                    return Ok(Val::Str(b.net_get(&url)?));
+                }
+                return Err(String::from("net bridge ga nai"));
+            }
+            "board_post" => {
+                let author = args.first().map(Val::to_text).unwrap_or_default();
+                let msg = args.get(1).map(Val::to_text).unwrap_or_default();
+                if let Some(b) = bridge.as_deref_mut() {
+                    b.board_post(&author, &msg)?;
+                    return Ok(Val::Null);
+                }
+                return Err(String::from("net bridge ga nai"));
+            }
             _ => {}
         }
 
@@ -1159,7 +1213,7 @@ impl Vm {
             sc.insert(p.clone(), args.get(i).cloned().unwrap_or(Val::Null));
         }
         self.scopes.push(sc);
-        let res = self.exec_stmts(&f.body);
+        let res = self.exec_stmts(&f.body, bridge);
         self.scopes.pop();
         self.depth -= 1;
         match res? {
