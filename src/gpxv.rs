@@ -320,7 +320,18 @@ impl Page {
     }
 
     /// path (根っこからのパス) のファイルをページとして開く。拡張子で開き方が変わる
+    #[allow(dead_code)]
     pub fn load(path: &str, perms: &Perms, ctx: &Ctx, load: Loader) -> Page {
+        Self::load_with(path, perms, ctx, load, None)
+    }
+
+    pub fn load_with(
+        path: &str,
+        perms: &Perms,
+        ctx: &Ctx,
+        load: Loader,
+        mut bridge: Option<&mut dyn xv::Bridge>,
+    ) -> Page {
         let kind = kind_of(path);
         let dir = dir_of(path);
         let name = file_name(path).to_string();
@@ -401,7 +412,7 @@ impl Page {
             for sp in scripts {
                 match read_text(load, &sp) {
                     Some(src) => {
-                        if let Err(e) = vm.load(&src) {
+                        if let Err(e) = vm.load_with(&src, bridge.as_deref_mut()) {
                             page.err = Some(format!("{}: {}", file_name(&sp), e));
                             break;
                         }
@@ -422,10 +433,20 @@ impl Page {
     }
 
     /// ボタン (xv の関数) を押した。スクリプトが goto() で行き先を頼んでいれば、その URL を返す
+    #[allow(dead_code)]
     pub fn press(&mut self, func: &str, ctx: &Ctx) -> Option<String> {
+        self.press_with(func, ctx, None)
+    }
+
+    pub fn press_with(
+        &mut self,
+        func: &str,
+        ctx: &Ctx,
+        bridge: Option<&mut dyn xv::Bridge>,
+    ) -> Option<String> {
         let vm = self.vm.as_mut()?;
         vm.set_env(&ctx.time, &ctx.date, ctx.seed);
-        match vm.call(func) {
+        match vm.call_with(func, bridge) {
             Ok(()) => self.err = None,
             Err(e) => self.err = Some(e),
         }
